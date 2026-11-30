@@ -19,7 +19,7 @@
 	extern char *yytext;
 
 	tabla_simbolos miTablaSimbolos;
-    tabla_cuadruplas miTablaCuadruplas;
+    TablaCuadruplas miTablaCuadruplas;
 
 	#define YYDEBUG 1 //Permite activar el modo Debugg de Bison
 %}
@@ -28,6 +28,14 @@
 	char *pcadena;
 	tipo_t ptipo;
 	pilaSimbolos palid;
+    int pcuad; /*Para el marcados vacío (M -> epsilon)*/
+
+    struct {
+        char *place; /*Nombre de la variable donde queda el valor*/
+        tipo_t tipo; /*Tipo del resultado (Entero o real) */
+        ListaCuads truelist;  /*Lista de cuadruplas 'if...goto' que saltan si es condición CIERTA*/
+        ListaCuads falselist; /*Lista de cuadruplas 'goto ' que saltan con condición falsa*/
+    } pexp;
 }
 
 //DECLARAR LOS TOKENS
@@ -53,7 +61,11 @@
 %token DE_TK
 %token REF_TK
 %token DOBLEPUNTO_TK
+
+/*
 %token LITERAL_TK
+*/
+
 %token DOSPUNTOS_TK
 %token ENTERO_TK
 %token REAL_TK
@@ -105,9 +117,12 @@
 %token FALSO_TK
 
 
-%type <ptipo> tipo_base d_tipo
 %token <pcadena> IDENTIFICADOR_TK
+%token <pcadena> LITERAL_TK
+%type <ptipo> tipo_base d_tipo
 %type <palid> lista_id
+%type <pexp> expresion exp operando
+%type <pcuad> M
 
 //DECLARAR LAS PRECEDENCIAS (LEFT, RIGHT, NONASOC...)
 %left O_TK
@@ -258,23 +273,195 @@ decl_sal:
 
 // EXPRESIONES
 
+M:
+    {
+        $$ = nextcuad(&miTablaCuadruplas);
+    }
+;
+
 expresion:
-    exp { }
-    | funcion_ll { }
+    exp {
+        $$ = $1;
+    }
+    | funcion_ll {
+        $$.place = NULL;
+        $$.tipo = NULO;
+        $$.truelist = NULL;
+        $$.falselist = NULL;
+    }
 ;
 
 exp:
-    exp SUMA_TK exp { }
-    | exp RESTA_TK exp { }
-    | exp MULT_TK exp { }
-    | exp DIVARIT_TK exp { }
-    | exp MOD_TK exp { }
-    | exp DIV_TK exp { }
-    | PARENTESISA_TK exp PARENTESISC_TK { }
-    | operando { }
+    exp SUMA_TK exp {
+        if(($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
+            printf("Error Semántico: operandos no numericos en '+' (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.place = NULL;
+        } else if($1.tipo == ENTERO && $3.tipo == ENTERO) {
+            char *t = nuevo_temp(&miTablaSimbolos, ENTERO);
+            gen(&miTablaCuadruplas, "+int", $1.place, $3.place, t);
+            $$.place = t;
+            $$.tipo = ENTERO;
+        } else{
+            char *op1 = $1.place;
+            char *op2 = $3.place;
+            if ($1.tipo == ENTERO) {
+                op1 = nuevo_temp(&miTablaSimbolos, REAL);
+                gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
+            }
+            if ($3.tipo == ENTERO) {
+                op2 = nuevo_temp(&miTablaSimbolos, REAL);
+                gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
+            }
+            char *t = nuevo_temp(&miTablaSimbolos, REAL);
+            gen(&miTablaCuadruplas, "+real", op1, op2, t);
+            $$.place = t;
+            $$.tipo = REAL;
+        }
+        $$.truelist = NULL;
+        $$.falselist = NULL;
+    }
+    | exp RESTA_TK exp {
+        if(($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
+            printf("Error Semántico: operandos no numericos en '-' (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.place = NULL;
+        } else if($1.tipo == ENTERO && $3.tipo == ENTERO){
+            char *t = nuevo_temp(&miTablaSimbolos, ENTERO);
+            gen(&miTablaCuadruplas, "-int", $1.place, $3.place, t);
+            $$.place = t;
+            $$.tipo = ENTERO;
+        } else{
+            char *op1 = $1.place;
+            char *op2 = $3.place;
+            if ($1.tipo == ENTERO) {
+                op1 = nuevo_temp(&miTablaSimbolos, REAL);
+                gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
+            }
+            if ($3.tipo == ENTERO) {
+                op2 = nuevo_temp(&miTablaSimbolos, REAL);
+                gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
+            }
+            char *t = nuevo_temp(&miTablaSimbolos, REAL);
+            gen(&miTablaCuadruplas, "-real", op1, op2, t);
+            $$.place = t;
+            $$.tipo = REAL;
+        }
+        $$.truelist = NULL;
+        $$.falselist = NULL;
+    }
+    | exp MULT_TK exp {
+        if(($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
+            printf("Error Semántico: operandos no numericos en '*' (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.place = NULL;
+        } else if($1.tipo == ENTERO && $3.tipo == ENTERO){
+            char *t = nuevo_temp(&miTablaSimbolos, ENTERO);
+            gen(&miTablaCuadruplas, "*int", $1.place, $3.place, t);
+            $$.place = t;
+            $$.tipo = ENTERO;
+        } else{
+            char *op1 = $1.place;
+            char *op2 = $3.place;
+            if ($1.tipo == ENTERO) {
+                op1 = nuevo_temp(&miTablaSimbolos, REAL);
+                gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
+            }
+            if ($3.tipo == ENTERO) {
+                op2 = nuevo_temp(&miTablaSimbolos, REAL);
+                gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
+            }
+            char *t = nuevo_temp(&miTablaSimbolos, REAL);
+            gen(&miTablaCuadruplas, "*real", op1, op2, t);
+            $$.place = t;
+            $$.tipo = REAL;
+        }
+        $$.truelist = NULL;
+        $$.falselist = NULL;
+    }
+    | exp DIVARIT_TK exp {
+        if(($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
+            printf("Error Semántico: operandos no numericos en '/' (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.place = NULL;
+        } else{
+            char *op1 = $1.place;
+            char *op2 = $3.place;
+            if ($1.tipo == ENTERO) {
+                op1 = nuevo_temp(&miTablaSimbolos, REAL);
+                gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
+            }
+            if ($3.tipo == ENTERO) {
+                op2 = nuevo_temp(&miTablaSimbolos, REAL);
+                gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
+            }
+            char *t = nuevo_temp(&miTablaSimbolos, REAL);
+            gen(&miTablaCuadruplas, "/real", op1, op2, t);
+            $$.place = t;
+            $$.tipo = REAL;
+        }
+        $$.truelist = NULL;
+        $$.falselist = NULL;
+    }
+    | exp MOD_TK exp {
+        if ($1.tipo != ENTERO || $3.tipo != ENTERO) {
+            printf("Error Semántico: 'mod' requiere comandos enteros (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.place = NULL;
+        } else{
+            char *t = nuevo_temp(&miTablaSimbolos, ENTERO);
+            gen(&miTablaCuadruplas, "mod", $1.place, $3.place, t);
+            $$.place = t;
+            $$.tipo = ENTERO;
+        }
+        $$.truelist = NULL;
+        $$.falselist = NULL;
+    }
+    | exp DIV_TK exp {
+        if ($1.tipo != ENTERO || $3.tipo != ENTERO) {
+            printf("Error semántico: 'div' requiere operandos enteros (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.place = NULL;
+        } else{
+            char *t = nuevo_temp(&miTablaSimbolos, ENTERO);
+            gen(&miTablaCuadruplas, "div", $1.place, $3.place, t);
+            $$.place = t;
+            $$.tipo = ENTERO;
+        }
+        $$.truelist = NULL;
+        $$.falselist = NULL;
+    }
+    | PARENTESISA_TK exp PARENTESISC_TK {
+        $$ = $2;
+    }
+    | operando {
+        $$ = $1;
+        if ($2.tipo == BOOL) {
+            int q = nextcuad(&miTablaCuadruplas);
+            $$.truelist = makelist(q);
+            $$.falselist = makelist (q + 1);
+            gen(&miTablaCuadruplas, "if=", $1.place, "verdadero", NULL);
+            gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL);
+        }
+    }
     | LITERAL_TK { }
-    | RESTA_TK exp %prec MENOSU{ }
-    | SUMA_TK exp %prec MENOSU{ }
+    | RESTA_TK exp %prec MENOSU{
+        if ($2.tipo != ENTERO && $2.tipo != REAL){
+            printf("Error Semantico: '-' unario requiere operando numerico (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.place = NULL;
+        } else{
+            char *t = nuevo_temp(&miTablaSimbolos, $2.tipo);
+            gen(&miTablaCuadruplas, ($2.tipo == ENTERO) ? "-ent" : "-real", $2.place, NULL, t);
+            $$.place = t;
+            $$.tipo = $2.tipo;
+        }
+        $$.truelist = NULL;
+        $$.falselist = NULL;
+    }
+    | SUMA_TK exp %prec MENOSU{
+        $$ = $2;
+    }
     | exp Y_TK exp { }
     | exp O_TK exp { }
     | NO_TK exp { }
