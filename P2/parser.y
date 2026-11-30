@@ -434,16 +434,7 @@ exp:
     | PARENTESISA_TK exp PARENTESISC_TK {
         $$ = $2;
     }
-    | operando {
-        $$ = $1;
-        if ($2.tipo == BOOL) {
-            int q = nextcuad(&miTablaCuadruplas);
-            $$.truelist = makelist(q);
-            $$.falselist = makelist (q + 1);
-            gen(&miTablaCuadruplas, "if=", $1.place, "verdadero", NULL);
-            gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL);
-        }
-    }
+    | operando { }
     | LITERAL_TK { }
     | RESTA_TK exp %prec MENOSU{
         if ($2.tipo != ENTERO && $2.tipo != REAL){
