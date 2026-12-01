@@ -3,10 +3,26 @@
 #include <string.h>
 #include "tabla_cuadruplas.h"
 
+static void copiar(char *dst, size_t tam, const char *src){
+    if(dst == NULL || tam == 0) return;
+    if(src == NULL) {
+        dts[0] = '\0';
+        return;
+    }
+    strncpy(dst, src, tam - 1);
+    dst[tam - 1] = '\0';
+}
+
 void inicializar_tc(TablaCuadruplas *tc){
     if(tc == NULL) return;
     tc->total = 0;
     tc->nextcuad = 1;
+    for(int i = 0; i <MAX_CUADRUPLAS; i++){
+        tc->tabla[i].op[0] = '\0';
+        tc->tabla[i].arg1[0] = '\0';
+        tc->tabla[i].arg2[0] = '\0';
+        tc->tabla[i].res[0] = '\0';
+    }
 }
 
 int nextcuad(const TablaCuadruplas *tc){
@@ -17,53 +33,51 @@ int nextcuad(const TablaCuadruplas *tc){
 int gen(TablaCuadruplas *tc, const char *op, const char *arg1, const char *arg2, const char *res){
     if (tc == NULL || tc->nextcuad >= MAX_CUADRUPLAS) return -1;
     int idx = tc->nextcuad++;
-    tc->tabla[idx].op = op ? strdup(op) : NULL;
-    tc->tabla[idx].arg1 = arg1 ? strdup(arg1) : NULL;
-    tc->tabla[idx].arg2 = arg2 ? strdup(arg2) : NULL;
-    tc->tabla[idx].res = res ? strdup(res) : NULL;
+    copiar(tc->tabla[idx].op, sizeof(tc->tabla[idx].op), op);
+    copiar(tc->tabla[idx].arg1, sizeof(tc->tabla[idx].arg1), arg1);
+    copiar(tc->tabla[idx].arg2, sizeof(tc->tabla[idx].arg2), arg2);
+    copiar(tc->tabla[idx].res, sizeof(tc->tabla[idx].res), res);
     tc->total++;
     return idx;
 }
 
-char *nuevo_temp(tabla_simbolos *ts, tipo_t tipo){
+void nuevo_temp(tabla_simbolos *ts, tipo_t tipo, char *destino, size_t tam){
     static int n = 0;
-    char buf[32];
-    snprintf(buf, sizeof(buf), "t%d", n++);
+    char nombre[32];
+    snprintf(nombre, sizeof(nombre), "t%d", ++n);
     if (ts != NULL){
         insertar_simbolo(ts, buf, tipo);
     }
-    return strdup(buf);
+    copiar(destino, nombre, tipo);
 }
 
 ListaCuads makelist(int quad){
-    ListaCuads p = (ListaCuads)malloc(sizeof(NodoLista));
-    if(p != NULL) {
-        p->cuad = quad;
-        p->sig = NULL;
+    ListaCuads l;
+    l.total = 0;
+    if (quad > 0 && l.total < MAX_LISTA_CUADS){
+        l.cuads[l.total++] = quad;
     }
-    return p;
+    return l;
 }
 
 ListaCuads merge(ListaCuads l1, ListaCuads l2){
-    if(l1 == NULL) return l2;
-    if(l2 == NULL) return l1;
-
-    ListaCuads aux = l1;
-    while(aux->sig != NULL){
-        aux = aux->sig;
+    ListaCuads res = l1;
+    for(int i = 0; i < l2.total; i++){
+        if (res.total < MAX_LISTA_CUADS) {
+            res.cuads[res.total++] = l2.cuads[i];
+        }
     }
-    aux->sig = l2;
-    return l1;
+    return res;
 }
 
 void backpatch(TablaCuadruplas *tc, ListaCuads lista, int destino){
     if(tc == NULL) return;
     char buf[32];
     snprintf(buf, sizeof(buf), "%d", destino);
-    for (ListaCuads p = lista; p != NULL; p = p->sig){
-        if(p->cuad >= 1 && p->cuad < tc->nextcuad) {
-            free(tc->tabla[p->cuad].res);
-            tc->tabla[p->cuad].res = strdup(buf);    
+    for(int i = 0; i < lista.total; i++){
+        int q = lista.cuads[i];
+        if(q >= 1 && q < tc->nextcuad) {
+            copiar(tc->tabla[q].res, sizeof(tc->tabla[q].res), buf);
         }
     }
 }
@@ -72,31 +86,30 @@ void imprimir_tabla_cuadruplas(const TablaCuadruplas *tc) {
     if (tc == NULL) return;
     printf("\n=== TABLA DE CUADRUPLAS (total: %d) ===\n", tc->total);
     for (int i = 1; i < tc->nextcuad; i++) {
-        Cuadrupla c = tc->tabla[i];
+        const Cuadrupla *c = tc->tabla[i];
         printf("%d: ", i);
-        if (c.op && strcmp(c.op, ":=") == 0)
-            printf("%s := %s\n", c.res ? c.res : "?", c.arg1 ? c.arg1 : "?");
-        else if (c.op && strcmp(c.op, "goto") == 0)
-            printf("goto %s\n", c.res ? c.res : "?");
-        else if (c.op && strncmp(c.op, "if", 2) == 0)
-            printf("if %s %s %s goto %s\n", c.arg1 ? c.arg1 : "?", c.op + 2, c.arg2 ? c.arg2 : "?", c.res ? c.res : "?");
-        else if (c.op && (strcmp(c.op, "input") == 0 || strcmp(c.op, "output") == 0))
-            printf("%s %s\n", c.op, c.arg1 ? c.arg1 : "?");
-        else if (c.op && (strcmp(c.op, "inttoreal") == 0 || strcmp(c.op, "-ent") == 0 || strcmp(c.op, "-real") == 0))
-            printf("%s := %s %s\n", c.res ? c.res : "?", c.op, c.arg1 ? c.arg1 : "?");
-        else
-            printf("%s := %s %s %s\n", c.res ? c.res : "?", c.arg1 ? c.arg1 : "?", c.op ? c.op : "?", c.arg2 ? c.arg2 : "?");
+        if (strcmp(c->op, ":=") == 0) {
+            printf("%s := %s\n", c->res[0] ? c->res : "?", c->arg1[0] ? c->arg1 : "?");
+        } else if (strcmp(c->op, "goto") == 0) {
+            printf("goto %s\n", c->res[0] ? c->res : "?");
+        } else if (strncmp(c->op, "if", 2) == 0) {
+            printf("if %s %s %s goto %s\n",
+                   c->arg1[0] ? c->arg1 : "?",
+                   c->op + 2,
+                   c->arg2[0] ? c->arg2 : "?",
+                   c->res[0] ? c->res : "?");
+        } else if (strcmp(c->op, "input") == 0 || strcmp(c->op, "output") == 0) {
+            printf("%s %s\n", c->op, c->arg1[0] ? c->arg1 : "?");
+        } else if (strcmp(c->op, "inttoreal") == 0 ||
+                   strcmp(c->op, "-ent") == 0 ||
+                   strcmp(c->op, "-real") == 0) {
+            printf("%s := %s %s\n", c->res[0] ? c->res : "?", c->op, c->arg1[0] ? c->arg1 : "?");
+        } else {
+            printf("%s := %s %s %s\n",
+                   c->res[0] ? c->res : "?",
+                   c->arg1[0] ? c->arg1 : "?",
+                   c->op[0] ? c->op : "?",
+                   c->arg2[0] ? c->arg2 : "?");
+        }
     }
-}
-
-void liberar_cuadruplas(TablaCuadruplas *tc){
-    if (tc == NULL) return;
-    for (int i = 1; i < tc->nextcuad; i++){
-        free(tc->tabla[i].op);
-        free(tc->tabla[i].arg1);
-        free(tc->tabla[i].arg2);
-        free(tc->tabla[i].res);
-    }
-    tc->total = 0;
-    tc->nextcuad = 1;
 }
