@@ -32,10 +32,10 @@
     int pcuad; /*Para el marcados vacío (M -> epsilon)*/
 
     struct {
-        char place[64]; /*Nombre de la variable donde queda el valor*/
-        tipo_t tipo; /*Tipo del resultado (Entero o real) */
-        ListaCuads truelist;  /*Lista de cuadruplas 'if...goto' que saltan si es condición CIERTA*/
-        ListaCuads falselist; /*Lista de cuadruplas 'goto ' que saltan con condición falsa*/
+        char place[64];
+        tipo_t tipo;
+        ListaCuads truelist;
+        ListaCuads falselist;
     } pexp;
 }
 
@@ -285,7 +285,7 @@ expresion:
         $$ = $1;
     }
     | funcion_ll {
-        $$.place = NULL;
+        $$.place[0] = '\0';
         $$.tipo = NULO;
         $$.truelist.total = 0;
         $$.falselist.total = 0;
@@ -294,11 +294,14 @@ expresion:
 
 exp:
     exp SUMA_TK exp {
+
+        //CASO AL MENOS 1 OPERANDO NO NUMERICO (ENTERO NI REAL)
         if(($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
             printf("Error Semántico: operandos no numericos en '+' (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.place[0] = '\0';
         } 
+        //CASO AMBOS OPERANDOS ENTEROS
         else if($1.tipo == ENTERO && $3.tipo == ENTERO) {
             nuevo_temp(&miTablaSimbolos, ENTERO, $$.place, sizeof($$.place));
             gen(&miTablaCuadruplas, "+int", $1.place, $3.place, $$.place);
@@ -309,14 +312,17 @@ exp:
             snprintf(op1, sizeof(op1), "%s", $1.place);
             snprintf(op2, sizeof(op2), "%s", $3.place);
 
+            //CASO PRIMER OPERANDO ENTERO Y OTRO REAL
             if ($1.tipo == ENTERO) {
                 nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
                 gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
             }
+            //CASO PRIMER OPERANDO REAL Y OTRO ENTERO
             if ($3.tipo == ENTERO) {
                 nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
                 gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
             }
+            //CASO AMBOS OPERANDOS REALES
             nuevo_temp(&miTablaSimbolos, REAL, $$.place, sizeof($$.place));
             gen(&miTablaCuadruplas, "+real", op1, op2, $$.place);
             $$.tipo = REAL;
@@ -324,11 +330,13 @@ exp:
         
     }
     | exp RESTA_TK exp {
+        //CASO AL MENOS 1 OPERANDO NO NUMERICO (ENTERO NI REAL)
         if(($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
             printf("Error Semántico: operandos no numericos en '-' (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.place[0] = '\0';
         } 
+        //CASO AMBOS OPERANDOS ENTEROS
         else if($1.tipo == ENTERO && $3.tipo == ENTERO){
             nuevo_temp(&miTablaSimbolos, ENTERO, $$.place, sizeof($$.place));
             gen(&miTablaCuadruplas, "-int", $1.place, $3.place, $$.place);
@@ -339,14 +347,17 @@ exp:
             snprintf(op1, sizeof(op1), "%s", $1.place);
             snprintf(op2, sizeof(op2), "%s", $3.place);
 
+            //CASO PRIMER OPERANDO ENTERO Y OTRO REAL
             if ($1.tipo == ENTERO) {
                 nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
                 gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
             }
+            //CASO PRIMER OPERANDO REAL Y OTRO ENTERO
             if ($3.tipo == ENTERO) {
                 nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
                 gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
             }
+            //CASO AMBOS OPERANDOS REALES
             nuevo_temp(&miTablaSimbolos, REAL, $$.place, sizeof($$.place));
             gen(&miTablaCuadruplas, "-real", op1, op2, $$.place);
             $$.tipo = REAL;
@@ -354,11 +365,13 @@ exp:
         
     }
     | exp MULT_TK exp {
+        //CASO AL MENOS 1 OPERANDO NO NUMERICO (ENTERO NI REAL)
         if(($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
             printf("Error Semántico: operandos no numericos en '*' (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.place[0] = '\0';
         } 
+        //CASO AMBOS OPERANDOS ENTEROS
         else if($1.tipo == ENTERO && $3.tipo == ENTERO){
             nuevo_temp(&miTablaSimbolos, ENTERO, $$.place, sizeof($$.place));
             gen(&miTablaCuadruplas, "*int", $1.place, $3.place, $$.place);
@@ -369,14 +382,17 @@ exp:
             snprintf(op1, sizeof(op1), "%s", $1.place);
             snprintf(op2, sizeof(op2), "%s", $3.place);
 
+            //CASO PRIMER OPERANDO ENTERO Y OTRO REAL
             if ($1.tipo == ENTERO) {
                 nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
                 gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
             }
+            //CASO PRIMER OPERANDO REAL Y OTRO ENTERO
             if ($3.tipo == ENTERO) {
                 nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
                 gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
             }
+            //CASO AMBOS OPERANDOS REALES
             nuevo_temp(&miTablaSimbolos, REAL, $$.place, sizeof($$.place));
             gen(&miTablaCuadruplas, "*real", op1, op2, $$.place);
             $$.tipo = REAL;
@@ -384,24 +400,34 @@ exp:
         
     }
     | exp DIVARIT_TK exp {
+        //CASO AL MENOS 1 OPERANDO NO NUMERICO (ENTERO NI REAL)
         if(($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
             printf("Error Semántico: operandos no numericos en '/' (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.place[0] = '\0';
-        } 
+        }
+        //CASO AMBOS OPERANDOS ENTEROS
+        else if($1.tipo == ENTERO && $3.tipo == ENTERO){
+            nuevo_temp(&miTablaSimbolos, ENTERO, $$.place, sizeof($$.place));
+            gen(&miTablaCuadruplas, "/int", $1.place, $3.place, $$.place);
+            $$.tipo = ENTERO;
+        }
         else{
             char op1[64], op2[64];
             snprintf(op1, sizeof(op1), "%s", $1.place);
             snprintf(op2, sizeof(op2), "%s", $3.place);
 
+            //CASO PRIMER OPERANDO ENTERO Y OTRO REAL
             if ($1.tipo == ENTERO) {
                 nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
                 gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
             }
+            //CASO PRIMER OPERANDO REAL Y OTRO ENTERO
             if ($3.tipo == ENTERO) {
                 nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
                 gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
             }
+            //CASO AMBOS OPERANDOS REALES
             nuevo_temp(&miTablaSimbolos, REAL, $$.place, sizeof($$.place));
             gen(&miTablaCuadruplas, "/real", op1, op2, $$.place);
             $$.tipo = REAL;
@@ -409,11 +435,13 @@ exp:
         
     }
     | exp MOD_TK exp {
+        //CASO UNO DE LOS DOS ARGUMENTOS NO ES ENTERO -> NO SE PUEDE HACER
         if ($1.tipo != ENTERO || $3.tipo != ENTERO) {
             printf("Error Semántico: 'mod' requiere comandos enteros (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.place[0] = '\0';
         } 
+        //OTRO CASO
         else{
             nuevo_temp(&miTablaSimbolos, ENTERO, $$.place, sizeof($$.place));
             gen(&miTablaCuadruplas, "mod", $1.place, $3.place, $$.place);
@@ -422,11 +450,13 @@ exp:
         
     }
     | exp DIV_TK exp {
+        //CASO UNO DE LOS DOS ARGUMENTOS NO ES ENTERO -> NO SE PUEDE HACER
         if ($1.tipo != ENTERO || $3.tipo != ENTERO) {
             printf("Error semántico: 'div' requiere operandos enteros (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.place[0] = '\0';
         } 
+        //OTRO CASO
         else{
             nuevo_temp(&miTablaSimbolos, ENTERO, $$.place, sizeof($$.place));
             gen(&miTablaCuadruplas, "div", $1.place, $3.place, $$.place);
@@ -444,11 +474,13 @@ exp:
 
 
     | RESTA_TK exp %prec MENOSU{
+        //CASO OPERANDO NO NUMERICO (NI ENTERO NI REAL)
         if ($2.tipo != ENTERO && $2.tipo != REAL){
             printf("Error Semantico: '-' unario requiere operando numerico (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.place[0] = '\0';
         } 
+        //OTRO CASO
         else{
             nuevo_temp(&miTablaSimbolos, $2.tipo, $$.place, sizeof($$.place));
             gen(&miTablaCuadruplas, ($2.tipo == ENTERO) ? "-ent" : "-real", $2.place, NULL, $$.place);
@@ -457,11 +489,13 @@ exp:
         
     }
     | SUMA_TK exp %prec MENOSU{
+        //CASO OPERANDO NO NUMERICO (NI ENTERO NI REAL)
         if ($2.tipo != ENTERO && $2.tipo != REAL){
             printf("Error Semantico: '-' unario requiere operando numerico (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.place[0] = '\0';
         }
+        //OTRO CASO
         else{
             $$ = $2;    
         }
@@ -481,10 +515,37 @@ exp:
 ;
 
 operando:
-    IDENTIFICADOR_TK { }
-    | operando PUNTO_TK operando { }
-    | operando CORCHETEA_TK expresion CORCHETEC_TK { }
-    | operando REF_TK  { }
+    //CASO IDENTIFICADOR SUELTO -> "X"
+    IDENTIFICADOR_TK {
+        int pos = buscar_simbolo(&miTablaSimbolos, $1);
+
+        //NO ESTA DECLARADO ANTES
+        if (pos == -1) {
+            printf("Error Semantico: '%s' no declarado (linea %d).\n", $1, yylineno);
+            $$.tipo = NULO;
+            $$.place[0] = '\0';
+        }
+        else {
+            $$.tipo = miTablaSimbolos.elementos[pos].tipo;
+            snprintf($$.place, sizeof($$.place), "%s", $1);
+        }
+        free($1);
+    }
+    //CASO ACCEDER A UN CAMPO DE UNA TUPLA -> p.edad
+    | operando PUNTO_TK operando {
+        $$.tipo = OTRO;
+        snprintf($$.place, sizeof($$.place), "%s.%s", $1.place, $3.place);
+    }
+    //CASO ACCEDER A UN ARRAY -> t[5]
+    | operando CORCHETEA_TK expresion CORCHETEC_TK {
+        $$.tipo = OTRO;
+        snprintf($$.place, sizeof($$.place), "%s[%s]", $1.place, $3.place);
+    }
+    //CASO REFERNCIA PUNTEROS
+    | operando REF_TK {
+        $$.tipo = OTRO;
+        snprintf($$.place, sizeof($$.place), "%s", $1.place);
+    }
 ;
 
 
@@ -506,7 +567,31 @@ instruccion:
 ;
 
 asignacion:
-    operando ASIGNACION_TK expresion { }
+    operando ASIGNACION_TK expresion {
+        //CASO OPERANDO O EXPRESION TIENE TIPO NULO -> NO SE PUEDE HACER
+        if ($1.tipo == NULO || $3.tipo == NULO) {
+            printf("Error Semantico: asignacion invalida por tipo nulo (linea %d).\n", yylineno);
+        }
+        //CASO OPERANDO Y EXPRESION MISMO TIPO -> SE PUEDE HACER (pasar "a":entero := 1+1 o "a":real := 1.0+1.0)
+        else if ($1.tipo == $3.tipo) {
+            gen(&miTablaCuadruplas, ":=", $3.place, NULL, $1.place);
+        }
+        //CASO OPERANDO REAL Y EXPRESION ENTERO -> SE PUEDE HACER (pasar "a":entero := 2.0 + 3.0)
+        else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+            char temp[64];
+            nuevo_temp(&miTablaSimbolos, REAL, temp, sizeof(temp));
+            gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, temp);
+            gen(&miTablaCuadruplas, ":=", temp, NULL, $1.place);
+        }
+        //CASO OPERANDO TIPO ENTERO Y EXPRESION REAL -> NO SE PUEDE HACER (pasar "a":real := 1+1)
+        else if ($1.tipo == ENTERO && $3.tipo == REAL) {
+            printf("Error Semantico: no se puede asignar REAL a ENTERO en '%s' (linea %d).\n", $1.place, yylineno);
+        }
+        //CASO TIPOS INCOMPATIBLES
+        else {
+            printf("Error Semantico: tipos incompatibles en asignacion a '%s' (linea %d).\n", $1.place, yylineno);
+        }
+    }
 ;
 
 alternativa:
@@ -530,6 +615,8 @@ it_cota_exp:
 it_cota_fija:
     PARA_TK IDENTIFICADOR_TK ASIGNACION_TK expresion HASTA_TK expresion HACER_TK instrucciones FPARA_TK {  }
 ;
+
+
 
 
 //ACCIONES Y FUNCIONES
@@ -578,6 +665,7 @@ l_ll:
 
 int main(int argc, char **argv) {
 	inicializar_tabla(&miTablaSimbolos);
+    inicializar_tc(&miTablaCuadruplas);
 
 	#if defined YYDEBUG
 	yydebug = 1;
@@ -599,6 +687,8 @@ int main(int argc, char **argv) {
 	if (resultado == 0) {
 		printf("\n[OK] Sintaxis correcta.\n");
 		imprimir_tabla(&miTablaSimbolos);
+		imprimir_tabla_cuadruplas(&miTablaCuadruplas;
+
 	} else {
 		printf("\n[ERROR] Error de sintaxis.\n");
 	}

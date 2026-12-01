@@ -9,7 +9,7 @@
 #define MAX_LISTA_CUADS 64
 
 typedef struct{
-    char op[4];      
+    char op[16];
     char arg1[64];    
     char arg2[64];    
     char res[64];     
