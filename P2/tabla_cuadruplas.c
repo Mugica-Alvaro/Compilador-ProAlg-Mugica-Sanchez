@@ -3,18 +3,22 @@
 #include <string.h>
 #include "tabla_cuadruplas.h"
 
-static void copiar(char *dst, size_t tam, const char *src){
-    if(dst == NULL || tam == 0) return;
-    if(src == NULL) {
-        dts[0] = '\0';
+static void copiar(char *destino, size_t tam, const char *origen){
+    if(destino == NULL || tam == 0) {
+        return;
+    } 
+    if(origen == NULL) {
+        destino[0] = '\0';
         return;
     }
-    strncpy(dst, src, tam - 1);
-    dst[tam - 1] = '\0';
+    strncpy(destino, origen, tam - 1);
+    destino[tam - 1] = '\0';
 }
 
 void inicializar_tc(TablaCuadruplas *tc){
-    if(tc == NULL) return;
+    if(tc == NULL){
+        return;
+    } 
     tc->total = 0;
     tc->nextcuad = 1;
     for(int i = 0; i <MAX_CUADRUPLAS; i++){
@@ -26,29 +30,40 @@ void inicializar_tc(TablaCuadruplas *tc){
 }
 
 int nextcuad(const TablaCuadruplas *tc){
-    if (tc == NULL) return 1;
+    if (tc == NULL) {
+        return 1;
+    }
     return tc->nextcuad;
 }
 
 int gen(TablaCuadruplas *tc, const char *op, const char *arg1, const char *arg2, const char *res){
-    if (tc == NULL || tc->nextcuad >= MAX_CUADRUPLAS) return -1;
+
+    //tabla cuadruplas vacia o llena
+    if (tc == NULL || tc->nextcuad >= MAX_CUADRUPLAS){
+        return -1;
+    } 
+
+    //Hay hueco en la tabla cuadruplas
     int idx = tc->nextcuad++;
     copiar(tc->tabla[idx].op, sizeof(tc->tabla[idx].op), op);
     copiar(tc->tabla[idx].arg1, sizeof(tc->tabla[idx].arg1), arg1);
     copiar(tc->tabla[idx].arg2, sizeof(tc->tabla[idx].arg2), arg2);
     copiar(tc->tabla[idx].res, sizeof(tc->tabla[idx].res), res);
     tc->total++;
+    
+    //devuelve el indice de la cuadrupla generada
     return idx;
 }
 
+//meter un resultado intermedio en la tabla de simbolos 
 void nuevo_temp(tabla_simbolos *ts, tipo_t tipo, char *destino, size_t tam){
     static int n = 0;
     char nombre[32];
     snprintf(nombre, sizeof(nombre), "t%d", ++n);
     if (ts != NULL){
-        insertar_simbolo(ts, buf, tipo);
+        insertar_simbolo(ts, nombre, tipo);
     }
-    copiar(destino, nombre, tipo);
+    copiar(destino,tam, nombre);
 }
 
 ListaCuads makelist(int quad){
@@ -82,34 +97,21 @@ void backpatch(TablaCuadruplas *tc, ListaCuads lista, int destino){
     }
 }
 
+
 void imprimir_tabla_cuadruplas(const TablaCuadruplas *tc) {
     if (tc == NULL) return;
-    printf("\n=== TABLA DE CUADRUPLAS (total: %d) ===\n", tc->total);
+
+    printf("\nTabla de cuadruplas:\n");
+    printf("Num | Operador | Arg1 | Arg2 | Resultado\n");
+   
     for (int i = 1; i < tc->nextcuad; i++) {
-        const Cuadrupla *c = tc->tabla[i];
-        printf("%d: ", i);
-        if (strcmp(c->op, ":=") == 0) {
-            printf("%s := %s\n", c->res[0] ? c->res : "?", c->arg1[0] ? c->arg1 : "?");
-        } else if (strcmp(c->op, "goto") == 0) {
-            printf("goto %s\n", c->res[0] ? c->res : "?");
-        } else if (strncmp(c->op, "if", 2) == 0) {
-            printf("if %s %s %s goto %s\n",
-                   c->arg1[0] ? c->arg1 : "?",
-                   c->op + 2,
-                   c->arg2[0] ? c->arg2 : "?",
-                   c->res[0] ? c->res : "?");
-        } else if (strcmp(c->op, "input") == 0 || strcmp(c->op, "output") == 0) {
-            printf("%s %s\n", c->op, c->arg1[0] ? c->arg1 : "?");
-        } else if (strcmp(c->op, "inttoreal") == 0 ||
-                   strcmp(c->op, "-ent") == 0 ||
-                   strcmp(c->op, "-real") == 0) {
-            printf("%s := %s %s\n", c->res[0] ? c->res : "?", c->op, c->arg1[0] ? c->arg1 : "?");
-        } else {
-            printf("%s := %s %s %s\n",
-                   c->res[0] ? c->res : "?",
-                   c->arg1[0] ? c->arg1 : "?",
-                   c->op[0] ? c->op : "?",
-                   c->arg2[0] ? c->arg2 : "?");
-        }
+        const Cuadrupla *c = &tc->tabla[i];
+        printf("%d | %s | %s | %s | %s\n",
+               i,
+               (c->op && c->op[0]) ? c->op : "-",
+               (c->arg1 && c->arg1[0]) ? c->arg1 : "-",
+               (c->arg2 && c->arg2[0]) ? c->arg2 : "-",
+               (c->res && c->res[0]) ? c->res : "-");
     }
+    printf("\n");
 }
