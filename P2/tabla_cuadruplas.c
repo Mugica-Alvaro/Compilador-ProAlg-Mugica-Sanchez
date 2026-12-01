@@ -20,7 +20,7 @@ void inicializar_tc(TablaCuadruplas *tc){
         return;
     } 
     tc->total = 0;
-    tc->nextcuad = 1;
+    tc->nextquad = 1;
     for(int i = 0; i <MAX_CUADRUPLAS; i++){
         tc->tabla[i].op[0] = '\0';
         tc->tabla[i].arg1[0] = '\0';
@@ -29,22 +29,22 @@ void inicializar_tc(TablaCuadruplas *tc){
     }
 }
 
-int nextcuad(const TablaCuadruplas *tc){
+int nextquad(const TablaCuadruplas *tc){
     if (tc == NULL) {
         return 1;
     }
-    return tc->nextcuad;
+    return tc->nextquad;
 }
 
 int gen(TablaCuadruplas *tc, const char *op, const char *arg1, const char *arg2, const char *res){
 
     //tabla cuadruplas vacia o llena
-    if (tc == NULL || tc->nextcuad >= MAX_CUADRUPLAS){
+    if (tc == NULL || tc->nextquad >= MAX_CUADRUPLAS){
         return -1;
     } 
 
     //Hay hueco en la tabla cuadruplas
-    int idx = tc->nextcuad++;
+    int idx = tc->nextquad++;
     copiar(tc->tabla[idx].op, sizeof(tc->tabla[idx].op), op);
     copiar(tc->tabla[idx].arg1, sizeof(tc->tabla[idx].arg1), arg1);
     copiar(tc->tabla[idx].arg2, sizeof(tc->tabla[idx].arg2), arg2);
@@ -91,7 +91,7 @@ void backpatch(TablaCuadruplas *tc, ListaCuads lista, int destino){
     snprintf(buf, sizeof(buf), "%d", destino);
     for(int i = 0; i < lista.total; i++){
         int q = lista.cuads[i];
-        if(q >= 1 && q < tc->nextcuad) {
+        if(q >= 1 && q < tc->nextquad) {
             copiar(tc->tabla[q].res, sizeof(tc->tabla[q].res), buf);
         }
     }
@@ -104,7 +104,7 @@ void imprimir_tabla_cuadruplas(const TablaCuadruplas *tc) {
     printf("\nTabla de cuadruplas:\n");
     printf("Num | Operador | Arg1 | Arg2 | Resultado\n");
    
-    for (int i = 1; i < tc->nextcuad; i++) {
+    for (int i = 1; i < tc->nextquad; i++) {
         const Cuadrupla *c = &tc->tabla[i];
         printf("%d | %s | %s | %s | %s\n",
                i,

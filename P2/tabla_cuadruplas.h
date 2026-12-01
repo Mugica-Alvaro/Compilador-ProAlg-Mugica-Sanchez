@@ -19,10 +19,10 @@ typedef struct{
 typedef struct {
     Cuadrupla tabla[MAX_CUADRUPLAS];
     int total;
-    int nextcuad; 
+    int nextquad;
 } TablaCuadruplas;
 
-
+//Cuadruplas pendientes de completar
 typedef struct {
     int cuads[MAX_LISTA_CUADS];
     int total;
@@ -31,7 +31,7 @@ typedef struct {
 
 
 void inicializar_tc(TablaCuadruplas *tc);
-int nextcuad(const TablaCuadruplas *tc);
+int nextquad(const TablaCuadruplas *tc);
 int gen(TablaCuadruplas *tc, const char *op, const char *arg1, const char *arg2, const char *res);
 void liberar_cuadruplas(TablaCuadruplas *tc);
 

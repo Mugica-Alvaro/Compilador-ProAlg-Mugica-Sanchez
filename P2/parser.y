@@ -276,7 +276,7 @@ decl_sal:
 
 M:
     {
-        $$ = nextcuad(&miTablaCuadruplas);
+        $$ = nextquad(&miTablaCuadruplas);
     }
 ;
 
@@ -501,17 +501,187 @@ exp:
         }
         
     }
-    | exp Y_TK exp { }
+    | exp Y_TK exp {
+
+    }
     | exp O_TK exp { }
     | NO_TK exp { }
-    | VERDADERO_TK { }
-    | FALSO_TK { }
-    | expresion MENOR_TK expresion { }
-    | expresion MAYOR_TK expresion { }
-    | expresion IGUAL_TK expresion { }
-    | expresion DIFERENTE_TK expresion { }
-    | expresion MAYORIGUAL_TK expresion { }
-    | expresion MENORIGUAL_TK expresion { }
+
+    | VERDADERO_TK {
+        $$.tipo = BOOL;
+        $$.place[0] = '\0';
+        $$.truelist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
+        $$.falselist.total = 0;
+    }
+    | FALSO_TK {
+        $$.tipo = BOOL;
+        $$.place[0] = '\0';
+        $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
+        $$.truelist.total = 0;
+    }
+
+    | expresion MENOR_TK expresion {
+        if (($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
+            printf("Error Semantico: '<' requiere operandos numericos (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        } else {
+            char op1[64], op2[64];
+            snprintf(op1, sizeof(op1), "%s", $1.place);
+            snprintf(op2, sizeof(op2), "%s", $3.place);
+
+            if ($1.tipo == ENTERO && $3.tipo == REAL) {
+                nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
+                gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
+            } else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+                nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
+                gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
+            }
+
+            $$.tipo = BOOL;
+            $$.place[0] = '\0';
+            $$.truelist = makelist(gen(&miTablaCuadruplas, "if<", op1, op2, NULL));
+            $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
+        }
+    }
+    | expresion MAYOR_TK expresion {
+        if (($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
+            printf("Error Semantico: '>' requiere operandos numericos (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        } else {
+            char op1[64], op2[64];
+            snprintf(op1, sizeof(op1), "%s", $1.place);
+            snprintf(op2, sizeof(op2), "%s", $3.place);
+
+            if ($1.tipo == ENTERO && $3.tipo == REAL) {
+                nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
+                gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
+            } else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+                nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
+                gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
+            }
+
+            $$.tipo = BOOL;
+            $$.place[0] = '\0';
+            $$.truelist = makelist(gen(&miTablaCuadruplas, "if>", op1, op2, NULL));
+            $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
+        }
+    }
+    | expresion IGUAL_TK expresion {
+        if ($1.tipo == NULO || $3.tipo == NULO) {
+            printf("Error Semantico: '=' con operando de tipo nulo (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        } else if ($1.tipo != $3.tipo &&
+                !(($1.tipo == ENTERO && $3.tipo == REAL) || ($1.tipo == REAL && $3.tipo == ENTERO))) {
+            printf("Error Semantico: tipos incompatibles en '=' (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        } else {
+            char op1[64], op2[64];
+            snprintf(op1, sizeof(op1), "%s", $1.place);
+            snprintf(op2, sizeof(op2), "%s", $3.place);
+
+            if ($1.tipo == ENTERO && $3.tipo == REAL) {
+                nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
+                gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
+            } else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+                nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
+                gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
+            }
+
+            $$.tipo = BOOL;
+            $$.place[0] = '\0';
+            $$.truelist = makelist(gen(&miTablaCuadruplas, "if=", op1, op2, NULL));
+            $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
+        }
+    }
+    | expresion DIFERENTE_TK expresion {
+        if ($1.tipo == NULO || $3.tipo == NULO) {
+            printf("Error Semantico: '<>' con operando de tipo nulo (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        } else if ($1.tipo != $3.tipo &&
+                !(($1.tipo == ENTERO && $3.tipo == REAL) || ($1.tipo == REAL && $3.tipo == ENTERO))) {
+            printf("Error Semantico: tipos incompatibles en '<>' (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        } else {
+            char op1[64], op2[64];
+            snprintf(op1, sizeof(op1), "%s", $1.place);
+            snprintf(op2, sizeof(op2), "%s", $3.place);
+
+            if ($1.tipo == ENTERO && $3.tipo == REAL) {
+                nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
+                gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
+            } else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+                nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
+                gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
+            }
+
+            $$.tipo = BOOL;
+            $$.place[0] = '\0';
+            $$.truelist = makelist(gen(&miTablaCuadruplas, "if<>", op1, op2, NULL));
+            $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
+        }
+    }
+    | expresion MAYORIGUAL_TK expresion {
+        if (($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
+            printf("Error Semantico: '>=' requiere operandos numericos (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        } else {
+            char op1[64], op2[64];
+            snprintf(op1, sizeof(op1), "%s", $1.place);
+            snprintf(op2, sizeof(op2), "%s", $3.place);
+
+            if ($1.tipo == ENTERO && $3.tipo == REAL) {
+                nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
+                gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
+            } else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+                nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
+                gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
+            }
+
+            $$.tipo = BOOL;
+            $$.place[0] = '\0';
+            $$.truelist = makelist(gen(&miTablaCuadruplas, "if>=", op1, op2, NULL));
+            $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
+        }
+    }
+    | expresion MENORIGUAL_TK expresion {
+        if (($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
+            printf("Error Semantico: '<=' requiere operandos numericos (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        } else {
+            char op1[64], op2[64];
+            snprintf(op1, sizeof(op1), "%s", $1.place);
+            snprintf(op2, sizeof(op2), "%s", $3.place);
+
+            if ($1.tipo == ENTERO && $3.tipo == REAL) {
+                nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
+                gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
+            } else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+                nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
+                gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
+            }
+
+            $$.tipo = BOOL;
+            $$.place[0] = '\0';
+            $$.truelist = makelist(gen(&miTablaCuadruplas, "if<=", op1, op2, NULL));
+            $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
+        }
+    }
 ;
 
 operando:
