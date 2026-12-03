@@ -469,9 +469,17 @@ exp:
     }
 
 
-    | operando { }
-    | LITERAL_TK { }
+    | operando {
+        $$ = $1;
+        if($1.tipo == BOOL){
+            int q_if = gen(&miTablaCuadruplas, "if=", $1.place, "verdadero", NULL);
+            int q_go = gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL);
+            $$.truelist = makelist(q_if);
+            $$.falselist = makelist(q_go);
 
+        }
+    }
+    | LITERAL_TK { }
 
     | RESTA_TK exp %prec MENOSU{
         //CASO OPERANDO NO NUMERICO (NI ENTERO NI REAL)
@@ -501,11 +509,67 @@ exp:
         }
         
     }
-    | exp Y_TK exp {
-
+    /*Metemos la M en medio como diapositivas*/
+    | exp Y_TK M exp {
+        if($1.tipo == NULO || $4.tipo == NULO){
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        }
+        else if ($1.tipo != BOOL || $4.tipo != BOOL){
+            printf("Error Semantico: 'y' requiere operandos booleanos (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        }
+        else{
+            backpatch(&miTablaCuadruplas, $1.truelist, $3);
+            $$.truelist = $4.truelist;
+            $$.falselist = merge($1.falselist, $4.falselist);
+            $$.tipo = BOOL;
+        }
+        $$.place[0] = '\0';
     }
-    | exp O_TK exp { }
-    | NO_TK exp { }
+    /*Metemos la M en medio como diapositivas*/
+    | exp O_TK M exp {
+        if($1.tipo == NULO || $4.tipo == NULO){
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        }
+        else if($1.tipo != BOOL || $4.tipo != BOOL){
+            printf("Error Semantico: 'o' requiere operandos booleanos (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        }
+        else{
+            backpatch(&miTablaCuadruplas, $1.falselist, $3);
+            $$.truelist = merge($1.truelist, $4.truelist);
+            $$.falselist = $4.falselist;
+            $$.tipo = BOOL;
+        }
+        $$.place[0] = '\0';
+    }
+    | NO_TK exp {
+        if($2.tipo == NULO){
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        }
+        else if($2.tipo != BOOL){
+            printf("Error Semantico: 'no' requiere operando booleano (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        }
+        else{
+            $$.falselist = $2.falselist;
+            $$.truelist = $2.truelist;
+            $$.tipo = BOOL;
+        }
+        $$.place[0] = '\0';
+    }
 
     | VERDADERO_TK {
         $$.tipo = BOOL;
@@ -520,7 +584,7 @@ exp:
         $$.truelist.total = 0;
     }
 
-    | expresion MENOR_TK expresion {
+    | exp MENOR_TK exp {
         if (($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
             printf("Error Semantico: '<' requiere operandos numericos (linea %d).\n", yylineno);
             $$.tipo = NULO;
@@ -545,7 +609,7 @@ exp:
             $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
         }
     }
-    | expresion MAYOR_TK expresion {
+    | exp MAYOR_TK exp {
         if (($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
             printf("Error Semantico: '>' requiere operandos numericos (linea %d).\n", yylineno);
             $$.tipo = NULO;
@@ -570,7 +634,7 @@ exp:
             $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
         }
     }
-    | expresion IGUAL_TK expresion {
+    | exp IGUAL_TK exp {
         if ($1.tipo == NULO || $3.tipo == NULO) {
             printf("Error Semantico: '=' con operando de tipo nulo (linea %d).\n", yylineno);
             $$.tipo = NULO;
@@ -601,7 +665,7 @@ exp:
             $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
         }
     }
-    | expresion DIFERENTE_TK expresion {
+    | exp DIFERENTE_TK exp {
         if ($1.tipo == NULO || $3.tipo == NULO) {
             printf("Error Semantico: '<>' con operando de tipo nulo (linea %d).\n", yylineno);
             $$.tipo = NULO;
@@ -632,7 +696,7 @@ exp:
             $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
         }
     }
-    | expresion MAYORIGUAL_TK expresion {
+    | exp MAYORIGUAL_TK exp {
         if (($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
             printf("Error Semantico: '>=' requiere operandos numericos (linea %d).\n", yylineno);
             $$.tipo = NULO;
@@ -657,7 +721,7 @@ exp:
             $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
         }
     }
-    | expresion MENORIGUAL_TK expresion {
+    | exp MENORIGUAL_TK exp {
         if (($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
             printf("Error Semantico: '<=' requiere operandos numericos (linea %d).\n", yylineno);
             $$.tipo = NULO;
@@ -741,6 +805,19 @@ asignacion:
         //CASO OPERANDO O EXPRESION TIENE TIPO NULO -> NO SE PUEDE HACER
         if ($1.tipo == NULO || $3.tipo == NULO) {
             printf("Error Semantico: asignacion invalida por tipo nulo (linea %d).\n", yylineno);
+        }
+        //CASO OPERANDO Y EXPRESION BOOLEANOS
+        else if($1.tipo == BOOL && $3.tipo == BOOL){
+            int q_true = nextquad($miTablaCuadruplas);
+            char destino_fin[16];
+            backpatch(&miTablaCuadruplas, $3.truelist, q_true);
+            gen(&miTablaCuadruplas, ":=", "verdadero", NULL, $1.place);
+            snprintf(destino_fin, sizeof(destino_fin), "%d", q_true + 3);
+            gen(&miTablaCuadruplas, "goto", NULL, NULL, destino_fin);
+            
+            int q_false = nextquad(&miTablaCuadruplas);
+            backpatch(&miTablaCuadruplas, $3.falselist, q_false);
+            gen(&miTablaCuadruplas, ":=", "falso", NULL, $1.place);
         }
         //CASO OPERANDO Y EXPRESION MISMO TIPO -> SE PUEDE HACER (pasar "a":entero := 1+1 o "a":real := 1.0+1.0)
         else if ($1.tipo == $3.tipo) {
@@ -857,7 +934,7 @@ int main(int argc, char **argv) {
 	if (resultado == 0) {
 		printf("\n[OK] Sintaxis correcta.\n");
 		imprimir_tabla(&miTablaSimbolos);
-		imprimir_tabla_cuadruplas(&miTablaCuadruplas;
+		imprimir_tabla_cuadruplas(&miTablaCuadruplas);
 
 	} else {
 		printf("\n[ERROR] Error de sintaxis.\n");
