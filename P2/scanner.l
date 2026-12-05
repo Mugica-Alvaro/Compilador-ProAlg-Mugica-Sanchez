@@ -28,7 +28,6 @@ LIT_CADENADR      '([^']|\/')*'
 [ \t\n\r]+      {}
 
 "{"([^}]|"/}")*"}"   {
-    printf(": COMENTARIO -> %s\n", yytext);
     return COMENTARIO_TK;
 }
 
@@ -102,28 +101,26 @@ LIT_CADENADR      '([^']|\/')*'
 \]                {return CORCHETEC_TK;}
 
 
+(?i:verdadero)     { return VERDADERO_TK; }
+(?i:falso)         { return FALSO_TK; }
 
-{LIT_REALDR}      {
-    printf("LITERAL_REAL -> Valor: %f\n", atof(yytext));
+{LIT_REALDR}       {
+    yylval.pcadena = strdup(yytext);
     return LITERAL_TK;
 }
-{LIT_ENTERODR}    {
-    printf("LITERAL_ENTERO -> Valor: %d\n", atoi(yytext));
+{LIT_ENTERODR}     {
+    yylval.pcadena = strdup(yytext);
     return LITERAL_TK;
 }
-{LIT_CARACTERDR}  {
-    printf("LITERAL_CARACTER -> %s\n", yytext);
+{LIT_CARACTERDR}   {
+    yylval.pcadena = strdup(yytext);
     return LITERAL_TK;
 }
-{LIT_BOOLEANODR}  {
-    printf("BOOLEANO -> %s\n", yytext);
+{LIT_CADENADR}     {
+    yylval.pcadena = strdup(yytext);
     return LITERAL_TK;
 }
-{LIT_CADENADR}    {
-    printf("LITERAL_CADENA -> %s\n", yytext);
-    return LITERAL_TK;
-}
-{IDDR}            {
+{IDDR}             {
     yylval.pcadena = strdup(yytext);
     return IDENTIFICADOR_TK;
 }

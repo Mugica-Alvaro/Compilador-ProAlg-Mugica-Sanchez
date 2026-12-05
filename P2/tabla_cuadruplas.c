@@ -86,7 +86,9 @@ ListaCuads merge(ListaCuads l1, ListaCuads l2){
 }
 
 void backpatch(TablaCuadruplas *tc, ListaCuads lista, int destino){
-    if(tc == NULL) return;
+    if(tc == NULL){
+        return;
+    } 
     char buf[32];
     snprintf(buf, sizeof(buf), "%d", destino);
     for(int i = 0; i < lista.total; i++){
@@ -99,7 +101,9 @@ void backpatch(TablaCuadruplas *tc, ListaCuads lista, int destino){
 
 
 void imprimir_tabla_cuadruplas(const TablaCuadruplas *tc) {
-    if (tc == NULL) return;
+    if (tc == NULL){ 
+        return;
+    }
 
     printf("\nTabla de cuadruplas:\n");
     printf("Num | Operador | Arg1 | Arg2 | Resultado\n");

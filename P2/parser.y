@@ -7,9 +7,7 @@
     #include "tabla_cuadruplas.h"
 
 
-	//#include "nombresDeTipos.h"
-	//#include "literal.h"
-	//#include "tablaDeConstantes.h"
+
 
 
 	int yylex(); // Usamos la funcion que se crea gracias a flex
@@ -29,7 +27,7 @@
 	char *pcadena;
 	tipo_t ptipo;
 	pilaSimbolos palid;
-    int pcuad; /*Para el marcados vacío (M -> epsilon)*/
+    int pcuad; 
 
     struct {
         char place[64];
@@ -37,6 +35,12 @@
         ListaCuads truelist;
         ListaCuads falselist;
     } pexp;
+
+    struct {
+        int q_cond;
+        int q_true;
+        int q_false;
+    } pfor;
 }
 
 //DECLARAR LOS TOKENS
@@ -206,7 +210,9 @@ d_tipo:
 
 expresion_t:
     expresion { }
-    | LITERAL_TK { }
+    | LITERAL_TK { 
+        free($1);
+    }
 ;
 
 lista_campos:
@@ -274,6 +280,7 @@ decl_sal:
 
 // EXPRESIONES
 
+//CREAMOS M QUE GUARDA EL INDICE DE LA SIGUIENTE CUADRUPLA A GENERARSE, PARA PODER HACER BACKPATCHING 
 M:
     {
         $$ = nextquad(&miTablaCuadruplas);
@@ -327,6 +334,9 @@ exp:
             gen(&miTablaCuadruplas, "+real", op1, op2, $$.place);
             $$.tipo = REAL;
         }
+
+        $$.truelist.total = 0;
+        $$.falselist.total = 0;
         
     }
     | exp RESTA_TK exp {
@@ -362,6 +372,8 @@ exp:
             gen(&miTablaCuadruplas, "-real", op1, op2, $$.place);
             $$.tipo = REAL;
         }
+        $$.truelist.total = 0;
+        $$.falselist.total = 0;
         
     }
     | exp MULT_TK exp {
@@ -397,6 +409,8 @@ exp:
             gen(&miTablaCuadruplas, "*real", op1, op2, $$.place);
             $$.tipo = REAL;
         }
+        $$.truelist.total = 0;
+        $$.falselist.total = 0;
         
     }
     | exp DIVARIT_TK exp {
@@ -432,6 +446,9 @@ exp:
             gen(&miTablaCuadruplas, "/real", op1, op2, $$.place);
             $$.tipo = REAL;
         }
+        $$.truelist.total = 0;
+        $$.falselist.total = 0;
+
         
     }
     | exp MOD_TK exp {
@@ -447,6 +464,8 @@ exp:
             gen(&miTablaCuadruplas, "mod", $1.place, $3.place, $$.place);
             $$.tipo = ENTERO;
         }
+        $$.truelist.total = 0;
+        $$.falselist.total = 0;
         
     }
     | exp DIV_TK exp {
@@ -462,7 +481,8 @@ exp:
             gen(&miTablaCuadruplas, "div", $1.place, $3.place, $$.place);
             $$.tipo = ENTERO;
         }
-        
+        $$.truelist.total = 0;
+        $$.falselist.total = 0;
     }
     | PARENTESISA_TK exp PARENTESISC_TK {
         $$ = $2;
@@ -476,10 +496,38 @@ exp:
             int q_go = gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL);
             $$.truelist = makelist(q_if);
             $$.falselist = makelist(q_go);
-
         }
     }
-    | LITERAL_TK { }
+
+    | LITERAL_TK {
+        snprintf($$.place, sizeof($$.place), "%s", $1);
+
+        // Si empieza por comillas dobles, es CHAR
+        if ($1[0] == '"') {
+            $$.tipo = CHAR;
+        }
+        // Si empieza por comillas simples, es CADENA
+        else if ($1[0] == '\'') {
+            $$.tipo = CADENA;
+        }
+        // Si contiene un punto o una 'e' o 'E', es REAL
+        else if (strchr($1, '.') != NULL || strchr($1, 'e') != NULL || strchr($1, 'E') != NULL) {
+            $$.tipo = REAL;
+        }
+        // Si termina en 'r' o 'R' (con cadena no vacía), también es REAL; en otro caso, ENTERO
+        else {
+            size_t len = strlen($1);
+            if (len > 0 && ($1[len - 1] == 'r' || $1[len - 1] == 'R')) {
+                $$.tipo = REAL;
+            } else {
+                $$.tipo = ENTERO;
+            }
+        }
+
+        $$.truelist.total = 0;
+        $$.falselist.total = 0;
+        free($1);
+    }
 
     | RESTA_TK exp %prec MENOSU{
         //CASO OPERANDO NO NUMERICO (NI ENTERO NI REAL)
@@ -494,12 +542,14 @@ exp:
             gen(&miTablaCuadruplas, ($2.tipo == ENTERO) ? "-ent" : "-real", $2.place, NULL, $$.place);
             $$.tipo = $2.tipo;
         }
+        $$.truelist.total = 0;
+        $$.falselist.total = 0;
         
     }
     | SUMA_TK exp %prec MENOSU{
         //CASO OPERANDO NO NUMERICO (NI ENTERO NI REAL)
         if ($2.tipo != ENTERO && $2.tipo != REAL){
-            printf("Error Semantico: '-' unario requiere operando numerico (linea %d).\n", yylineno);
+            printf("Error Semantico: '+' unario requiere operando numerico (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.place[0] = '\0';
         }
@@ -507,36 +557,50 @@ exp:
         else{
             $$ = $2;    
         }
+        $$.truelist.total = 0;
+        $$.falselist.total = 0;
         
     }
-    /*Metemos la M en medio como diapositivas*/
+
+    /*Metemos la M en medio como en las diapositivas, sirve para marcar en qué número de cuádrupla empieza la segunda expresion cuando va a generarse*/
     | exp Y_TK M exp {
+        //CASO UNO DE LOS DOS OPERANDOS ES NULO, NO SE PUEDE HACER
         if($1.tipo == NULO || $4.tipo == NULO){
             $$.tipo = NULO;
             $$.truelist.total = 0;
             $$.falselist.total = 0;
         }
+        //CASO UNO DE LOS DOS OPERANDOS NO ES BOOLEANO, NO SE PUEDE HACER
         else if ($1.tipo != BOOL || $4.tipo != BOOL){
             printf("Error Semantico: 'y' requiere operandos booleanos (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.truelist.total = 0;
             $$.falselist.total = 0;
         }
+        //CASO AMBOS OPERANDOS SON BOOLEANOS, UNICO CASO VALIDO
         else{
+            // Si la primera expresion ($1) es verdadera, hay que evaluar la segunda ($4):
+            // rellenamos el destino de los saltos en $1.truelist con $3 (inicio de $4).
             backpatch(&miTablaCuadruplas, $1.truelist, $3);
+            
+            // LA EXPRESION FINAL ES VERDADERA SI $4 ES VERDADERA (SI $1 ES VERDADERA HAY Q MIRAR $4)
             $$.truelist = $4.truelist;
+
+            // LA EXPRESION FINAL ES FALSA SI $1 ES FALSA O SI $4 ES FALSA
             $$.falselist = merge($1.falselist, $4.falselist);
             $$.tipo = BOOL;
         }
         $$.place[0] = '\0';
     }
-    /*Metemos la M en medio como diapositivas*/
+    
     | exp O_TK M exp {
+        //CASO UNO DE LOS DOS OPERANDOS ES NULO, NO SE PUEDE HACER
         if($1.tipo == NULO || $4.tipo == NULO){
             $$.tipo = NULO;
             $$.truelist.total = 0;
             $$.falselist.total = 0;
         }
+        //CASO UNO DE LOS DOS OPERANDOS NO ES BOOLEANO, NO SE PUEDE HACER
         else if($1.tipo != BOOL || $4.tipo != BOOL){
             printf("Error Semantico: 'o' requiere operandos booleanos (linea %d).\n", yylineno);
             $$.tipo = NULO;
@@ -544,19 +608,27 @@ exp:
             $$.falselist.total = 0;
         }
         else{
+            // Si la primera expresion ($1) es falsa, hay que evaluar la segunda ($4):
+            // rellenamos el destino de los saltos en $1.falselist con $3 (inicio de $4).
             backpatch(&miTablaCuadruplas, $1.falselist, $3);
+
+            // LA EXPRESION FINAL ES VERDADERA SI $1 ES VERDADERA O SI $4 ES VERDADERA
             $$.truelist = merge($1.truelist, $4.truelist);
+
+            // LA EXPRESION FINAL ES FALSA SI $4 ES FALSA (SI $1 ES FALSA HAY Q MIRAR $4)
             $$.falselist = $4.falselist;
             $$.tipo = BOOL;
         }
         $$.place[0] = '\0';
     }
     | NO_TK exp {
+        //CASO EL OPERANDO ES NULO, NO SE PUEDE HACER
         if($2.tipo == NULO){
             $$.tipo = NULO;
             $$.truelist.total = 0;
             $$.falselist.total = 0;
         }
+        //CASO EL OPERANDO NO ES BOOLEANO, NO SE PUEDE HACER
         else if($2.tipo != BOOL){
             printf("Error Semantico: 'no' requiere operando booleano (linea %d).\n", yylineno);
             $$.tipo = NULO;
@@ -564,8 +636,11 @@ exp:
             $$.falselist.total = 0;
         }
         else{
-            $$.falselist = $2.falselist;
-            $$.truelist = $2.truelist;
+            // LA EXPRESION FINAL ES VERDADERA SI $2 ES FALSA
+            $$.truelist = $2.falselist;
+
+            // LA EXPRESION FINAL ES FALSA SI $2 ES VERDADERA
+            $$.falselist = $2.truelist;
             $$.tipo = BOOL;
         }
         $$.place[0] = '\0';
@@ -577,6 +652,7 @@ exp:
         $$.truelist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
         $$.falselist.total = 0;
     }
+
     | FALSO_TK {
         $$.tipo = BOOL;
         $$.place[0] = '\0';
@@ -585,164 +661,310 @@ exp:
     }
 
     | exp MENOR_TK exp {
+        //CASO UNO DE LOS DOS OPERANDOS NO ES NUMERICO (NI ENTERO NI REAL), NO SE PUEDE HACER LA COMPARACION
         if (($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
             printf("Error Semantico: '<' requiere operandos numericos (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.truelist.total = 0;
             $$.falselist.total = 0;
-        } else {
+        } 
+        //CASO AMBOS OPERANDOS SON NUMERICOS (ENTERO O REAL), SE PUEDE HACER LA COMPARACION
+        else {
             char op1[64], op2[64];
             snprintf(op1, sizeof(op1), "%s", $1.place);
             snprintf(op2, sizeof(op2), "%s", $3.place);
-
+            
+            //CASO PRIMER OPERANDO ENTERO Y SEGUNDO REAL, SE CONVIERTE EL PRIMERO A REAL
             if ($1.tipo == ENTERO && $3.tipo == REAL) {
+
+                //Creo el temporal para el primer operando(el temporal t0 es de tipo real)
                 nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
+
+                //Creo la cuadrupla de conversión de entero a real para el primer operando (convierto 'x' en real y lo guardo en op1 que es t0 en la tabla de simbolos de tipo real)
                 gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
-            } else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+            } 
+            //CASO PRIMER OPERANDO REAL Y SEGUNDO ENTERO, SE CONVIERTE EL SEGUNDO A REAL
+            else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+
+                //Creo el temporal para el segundo operando (el temporal t1 es de tipo real)
                 nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
+
+                 //Creo la cuadrupla de conversión de entero a real para el segundo operando  (convierto 'x' en real y lo guardo en op2 que es t1 en la tabla de simbolos de tipo real)
                 gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
             }
 
             $$.tipo = BOOL;
             $$.place[0] = '\0';
+
+            //op1/op2 tiene ya el valor de 'x' en real y lo puede comparar con op2/op1, camino true -> AÑADIR A TRUELIST el indice de la cuadrupla que hace la comparacion
             $$.truelist = makelist(gen(&miTablaCuadruplas, "if<", op1, op2, NULL));
+
+            //Camino false -> AÑADIR A FALSELIST la cuadrupla que hace el salto
             $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
         }
     }
+
     | exp MAYOR_TK exp {
+        //CASO UNO DE LOS DOS OPERANDOS NO ES NUMERICO (NI ENTERO NI REAL), NO SE PUEDE HACER LA COMPARACION
         if (($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
             printf("Error Semantico: '>' requiere operandos numericos (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.truelist.total = 0;
             $$.falselist.total = 0;
-        } else {
+        } 
+        //CASO AMBOS OPERANDOS SON NUMERICOS (ENTERO O REAL), SE PUEDE HACER LA COMPARACION
+        else {
             char op1[64], op2[64];
             snprintf(op1, sizeof(op1), "%s", $1.place);
             snprintf(op2, sizeof(op2), "%s", $3.place);
 
+            //CASO PRIMER OPERANDO ENTERO Y SEGUNDO REAL, SE CONVIERTE EL PRIMERO A REAL
             if ($1.tipo == ENTERO && $3.tipo == REAL) {
+
+                //Creo el temporal para el primer operando(el temporal t0 es de tipo real)
                 nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
+
+                //Creo la cuadrupla de conversión de entero a real para el primer operando (convierto 'x' en real y lo guardo en op1 que es t0 en la tabla de simbolos de tipo real)
                 gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
-            } else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+
+            } 
+            //CASO PRIMER OPERANDO REAL Y SEGUNDO ENTERO, SE CONVIERTE EL SEGUNDO A REAL
+            else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+
+                //Creo el temporal para el segundo operando (el temporal t1 es de tipo real)
                 nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
+
+                //Creo la cuadrupla de conversión de entero a real para el segundo operando  (convierto 'x' en real y lo guardo en op2 que es t1 en la tabla de simbolos de tipo real)
                 gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
             }
 
             $$.tipo = BOOL;
             $$.place[0] = '\0';
+
+            //op1/op2 tiene ya el valor de 'x' en real y lo puede comparar con op2/op1, camino true -> AÑADIR A TRUELIST el indice de la cuadrupla que hace la comparacion
             $$.truelist = makelist(gen(&miTablaCuadruplas, "if>", op1, op2, NULL));
+            
+            //Camino false -> AÑADIR A FALSELIST la cuadrupla que hace el salto
             $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
         }
     }
+
     | exp IGUAL_TK exp {
+
+        int tipos_compatibles = ($1.tipo == $3.tipo) ||
+                        ($1.tipo == ENTERO && $3.tipo == REAL) ||
+                        ($1.tipo == REAL && $3.tipo == ENTERO);
+
+        //CASO UNO DE LOS DOS OPERANDOS ES NULO, NO SE PUEDE HACER LA COMPARACION
         if ($1.tipo == NULO || $3.tipo == NULO) {
             printf("Error Semantico: '=' con operando de tipo nulo (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.truelist.total = 0;
             $$.falselist.total = 0;
-        } else if ($1.tipo != $3.tipo &&
-                !(($1.tipo == ENTERO && $3.tipo == REAL) || ($1.tipo == REAL && $3.tipo == ENTERO))) {
+        } 
+        //CASO TIPOS INCOMPATIBLES, NO SE PUEDE HACER LA COMPARACION
+        else if (!tipos_compatibles) {
             printf("Error Semantico: tipos incompatibles en '=' (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.truelist.total = 0;
             $$.falselist.total = 0;
-        } else {
+        } 
+        //CASO TIPOS COMPATIBLES, SE PUEDE HACER LA COMPARACION
+        else {
             char op1[64], op2[64];
             snprintf(op1, sizeof(op1), "%s", $1.place);
             snprintf(op2, sizeof(op2), "%s", $3.place);
 
+            //CASO PRIMER OPERANDO ENTERO Y SEGUNDO REAL, SE CONVIERTE EL PRIMERO A REAL
             if ($1.tipo == ENTERO && $3.tipo == REAL) {
+
+                //Creo el temporal para el primer operando(el temporal t0 es de tipo real)
                 nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
+
+                //Creo la cuadrupla de conversión de entero a real para el primer operando (convierto 'x' en real y lo guardo en op1 que es t0 en la tabla de simbolos de tipo real)
                 gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
-            } else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+            } 
+            //CASO PRIMER OPERANDO REAL Y SEGUNDO ENTERO, SE CONVIERTE EL SEGUNDO A REAL
+            else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+
+                //Creo el temporal para el segundo operando(el temporal t1 es de tipo real)
                 nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
+
+                //Creo la cuadrupla de conversión de entero a real para el segundo operando (convierto 'x' en real y lo guardo en op2 que es t1 en la tabla de simbolos de tipo real)
                 gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
             }
 
             $$.tipo = BOOL;
             $$.place[0] = '\0';
+
+            //op1/op2 tiene ya el valor de 'x' en real y lo puede comparar con op2/op1, camino true -> AÑADIR A TRUELIST el indice de la cuadrupla que hace la comparacion
             $$.truelist = makelist(gen(&miTablaCuadruplas, "if=", op1, op2, NULL));
+            
+            //Camino false -> AÑADIR A FALSELIST la cuadrupla que hace el salto
             $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
         }
     }
+
     | exp DIFERENTE_TK exp {
+        int tipos_compatibles = ($1.tipo == $3.tipo) ||
+                        ($1.tipo == ENTERO && $3.tipo == REAL) ||
+                        ($1.tipo == REAL && $3.tipo == ENTERO);
+
+        //CASO UNO DE LOS DOS OPERANDOS ES NULO, NO SE PUEDE HACER LA COMPARACION
         if ($1.tipo == NULO || $3.tipo == NULO) {
             printf("Error Semantico: '<>' con operando de tipo nulo (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.truelist.total = 0;
             $$.falselist.total = 0;
-        } else if ($1.tipo != $3.tipo &&
-                !(($1.tipo == ENTERO && $3.tipo == REAL) || ($1.tipo == REAL && $3.tipo == ENTERO))) {
+        }
+        //CASO TIPOS INCOMPATIBLES, NO SE PUEDE HACER LA COMPARACION 
+        else if (!tipos_compatibles) {
             printf("Error Semantico: tipos incompatibles en '<>' (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.truelist.total = 0;
             $$.falselist.total = 0;
-        } else {
+        } 
+        //CASO TIPOS COMPATIBLES, SE PUEDE HACER LA COMPARACION
+        else {
             char op1[64], op2[64];
             snprintf(op1, sizeof(op1), "%s", $1.place);
             snprintf(op2, sizeof(op2), "%s", $3.place);
 
+            //CASO PRIMER OPERANDO ENTERO Y SEGUNDO REAL, SE CONVIERTE EL PRIMERO A REAL
             if ($1.tipo == ENTERO && $3.tipo == REAL) {
+
+                ////Creo el temporal para el primer operando(el temporal t0 es de tipo real)
                 nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
+
+                //Creo la cuadrupla de conversión de entero a real para el primer operando (convierto 'x' en real y lo guardo en op1 que es t0 en la tabla de simbolos de tipo real)
                 gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
-            } else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+            } 
+            //CASO PRIMER OPERANDO REAL Y SEGUNDO ENTERO, SE CONVIERTE EL SEGUNDO A REAL
+            else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+
+                //Creo el temporal para el segundo operando(el temporal t1 es de tipo real)
                 nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
+
+                //Creo la cuadrupla de conversión de entero a real para el segundo operando (convierto 'x' en real y lo guardo en op2 que es t1 en la tabla de simbolos de tipo real)
                 gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
             }
 
             $$.tipo = BOOL;
             $$.place[0] = '\0';
+
+            //op1/op2 tiene ya el valor de 'x' en real y lo puede comparar con op2/op1, camino true -> AÑADIR A TRUELIST el indice de la cuadrupla que hace la comparacion
             $$.truelist = makelist(gen(&miTablaCuadruplas, "if<>", op1, op2, NULL));
+
+            //Camino false -> AÑADIR A FALSELIST la cuadrupla que hace el salto
             $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
         }
     }
+
     | exp MAYORIGUAL_TK exp {
+        int tipos_compatibles = ($1.tipo == $3.tipo) ||
+                        ($1.tipo == ENTERO && $3.tipo == REAL) ||
+                        ($1.tipo == REAL && $3.tipo == ENTERO);
+
+        //CASO UNO DE LOS DOS OPERANDOS NO ES NUMERICO (NI ENTERO NI REAL), NO SE PUEDE HACER LA COMPARACION
         if (($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
             printf("Error Semantico: '>=' requiere operandos numericos (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.truelist.total = 0;
             $$.falselist.total = 0;
-        } else {
+        } 
+        //CASO TIPOS INCOMPATIBLES, NO SE PUEDE HACER LA COMPARACION
+        else if (!tipos_compatibles) {
+            printf("Error Semantico: tipos incompatibles en '>=' (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        } 
+        //CASO TIPOS COMPATIBLES, SE PUEDE HACER LA COMPARACION
+        else {
             char op1[64], op2[64];
             snprintf(op1, sizeof(op1), "%s", $1.place);
             snprintf(op2, sizeof(op2), "%s", $3.place);
 
+            //CASO PRIMER OPERANDO ENTERO Y SEGUNDO REAL, SE CONVIERTE EL PRIMERO A REAL
             if ($1.tipo == ENTERO && $3.tipo == REAL) {
+                
+                //Creo el temporal para el primer operando(el temporal t0 es de tipo real)
                 nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
+
+                //Creo la cuadrupla de conversión de entero a real para el primer operando (convierto 'x' en real y lo guardo en op1 que es t0 en la tabla de simbolos de tipo real)
                 gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
-            } else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+            } 
+            else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+
+                //CREO EL TEMPORAL PARA EL SEGUNDO OPERANDO (EL TEMPORAL T1 ES DE TIPO REAL)
                 nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
+
+                //CREO LA CUADRUPLA DE CONVERSIÓN DE ENTERO A REAL PARA EL SEGUNDO OPERANDO (CONVIERTO 'X' EN REAL Y LO GUARDO EN OP2 QUE ES T1 EN LA TABLA DE SIMBOLOS DE TIPO REAL)
                 gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
             }
 
             $$.tipo = BOOL;
             $$.place[0] = '\0';
+
+            //op1/op2 tiene ya el valor de 'x' en real y lo puede comparar con op2/op1, camino true -> AÑADIR A TRUELIST el indice de la cuadrupla que hace la comparacion
             $$.truelist = makelist(gen(&miTablaCuadruplas, "if>=", op1, op2, NULL));
+
+            //camino false -> AÑADIR A FALSELIST la cuadrupla que hace el salto
             $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
         }
     }
+
     | exp MENORIGUAL_TK exp {
+        int tipos_compatibles = ($1.tipo == $3.tipo) ||
+                        ($1.tipo == ENTERO && $3.tipo == REAL) ||
+                        ($1.tipo == REAL && $3.tipo == ENTERO);
+            
+        //CASO UNO DE LOS DOS OPERANDOS NO ES NUMERICO (NI ENTERO NI REAL), NO SE PUEDE HACER LA COMPARACION
         if (($1.tipo != ENTERO && $1.tipo != REAL) || ($3.tipo != ENTERO && $3.tipo != REAL)) {
             printf("Error Semantico: '<=' requiere operandos numericos (linea %d).\n", yylineno);
             $$.tipo = NULO;
             $$.truelist.total = 0;
             $$.falselist.total = 0;
-        } else {
+        } 
+        //CASO TIPOS INCOMPATIBLES, NO SE PUEDE HACER LA COMPARACION
+        else if (!tipos_compatibles) {
+            printf("Error Semantico: tipos incompatibles en '<=' (linea %d).\n", yylineno);
+            $$.tipo = NULO;
+            $$.truelist.total = 0;
+            $$.falselist.total = 0;
+        } 
+        //CASO TIPOS COMPATIBLES, SE PUEDE HACER LA COMPARACION
+        else {
             char op1[64], op2[64];
             snprintf(op1, sizeof(op1), "%s", $1.place);
             snprintf(op2, sizeof(op2), "%s", $3.place);
-
+            
+            //CASO PRIMER OPERANDO ENTERO Y SEGUNDO REAL, SE CONVIERTE EL PRIMERO A REAL
             if ($1.tipo == ENTERO && $3.tipo == REAL) {
+
+                //Creo el temporal para el primer operando(el temporal t0 es de tipo real)
                 nuevo_temp(&miTablaSimbolos, REAL, op1, sizeof(op1));
+
+                //Creo la cuadrupla de conversión de entero a real para el primer operando (convierto 'x' en real y lo guardo en op1 que es t0 en la tabla de simbolos de tipo real)
                 gen(&miTablaCuadruplas, "inttoreal", $1.place, NULL, op1);
-            } else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+            }
+            //CASO PRIMER OPERANDO REAL Y SEGUNDO ENTERO, SE CONVIERTE EL SEGUNDO A REAL 
+            else if ($1.tipo == REAL && $3.tipo == ENTERO) {
+
+                //Creo el temporal para el segundo operando(el temporal t1 es de tipo real)
                 nuevo_temp(&miTablaSimbolos, REAL, op2, sizeof(op2));
+
+                //Creo la cuadrupla de conversión de entero a real para el segundo operando (convierto 'x' en real y lo guardo en op2 que es t1 en la tabla de simbolos de tipo real)
                 gen(&miTablaCuadruplas, "inttoreal", $3.place, NULL, op2);
             }
 
             $$.tipo = BOOL;
             $$.place[0] = '\0';
+
+            //op1/op2 tiene ya el valor de 'x' en real y lo puede comparar con op2/op1, camino true -> AÑADIR A TRUELIST el indice de la cuadrupla que hace la comparacion
             $$.truelist = makelist(gen(&miTablaCuadruplas, "if<=", op1, op2, NULL));
+
+            //camino false -> AÑADIR A FALSELIST la cuadrupla que hace el salto
             $$.falselist = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
         }
     }
@@ -808,16 +1030,22 @@ asignacion:
         }
         //CASO OPERANDO Y EXPRESION BOOLEANOS
         else if($1.tipo == BOOL && $3.tipo == BOOL){
-            int q_true = nextquad($miTablaCuadruplas);
-            char destino_fin[16];
+
+            // 1. Camino verdadero: rellenamos truelist para que salte aquí y asigne "verdadero"
+            int q_true = nextquad(&miTablaCuadruplas);
             backpatch(&miTablaCuadruplas, $3.truelist, q_true);
             gen(&miTablaCuadruplas, ":=", "verdadero", NULL, $1.place);
-            snprintf(destino_fin, sizeof(destino_fin), "%d", q_true + 3);
-            gen(&miTablaCuadruplas, "goto", NULL, NULL, destino_fin);
-            
+
+            // 2. Salto incondicional al final (dejamos destino NULL y guardamos su cuádrupla)
+            ListaCuads salto_fin = makelist(gen(&miTablaCuadruplas, "goto", NULL, NULL, NULL));
+
+            // 3. Camino falso: rellenamos falselist para que salte aquí y asigne "falso"
             int q_false = nextquad(&miTablaCuadruplas);
             backpatch(&miTablaCuadruplas, $3.falselist, q_false);
             gen(&miTablaCuadruplas, ":=", "falso", NULL, $1.place);
+
+            // 4. Rellenamos el goto de salto_fin con la siguiente cuádrupla tras el bloque
+            backpatch(&miTablaCuadruplas, salto_fin, nextquad(&miTablaCuadruplas));
         }
         //CASO OPERANDO Y EXPRESION MISMO TIPO -> SE PUEDE HACER (pasar "a":entero := 1+1 o "a":real := 1.0+1.0)
         else if ($1.tipo == $3.tipo) {
@@ -856,11 +1084,33 @@ iteracion:
 ;
 
 it_cota_exp:
-    MIENTRAS_TK expresion HACER_TK instrucciones FMIENTRAS_TK { }
-;
+    MIENTRAS_TK M expresion HACER_TK M instrucciones FMIENTRAS_TK {
+        //CASO LA EXPRESION ES NULA, NO SE PUEDE HACER
+        if ($3.tipo == NULO) {
+            /* Error ya reportado en expresion */
+        } 
+        //CASO LA EXPRESION NO ES BOOLEANA, NO SE PUEDE HACER
+        else if ($3.tipo != BOOL) {
+            printf("Error Semantico: la condicion de 'mientras' debe ser booleana (linea %d).\n", yylineno);
+        } 
+        //CASO LA EXPRESION ES BOOLEANA, SE PUEDE HACER
+        else {
+            //SI LA EXPRESION ES VERDADERA, SE EJECUTA EL BLOQUE DE INSTRUCCIONES
+            // saltamos al inicio del cuerpo del bucle con $5 (inicio de $6).
+            backpatch(&miTablaCuadruplas, $3.truelist, $5);
 
+            //Al terminar el bloque de instrucciones se evalua la expresion de nuevo entonces volvemos a $2
+            char destino_inicio[16];
+            snprintf(destino_inicio, sizeof(destino_inicio), "%d", $2);
+            gen(&miTablaCuadruplas, "goto", NULL, NULL, destino_inicio);
+            
+            //SI LA EXPRESION ES FALSA, SE SALE DEL BUCLE A LA SIGUIENTE CUADRUPLA
+            backpatch(&miTablaCuadruplas, $3.falselist, nextquad(&miTablaCuadruplas));
+        }
+    }
+;
 it_cota_fija:
-    PARA_TK IDENTIFICADOR_TK ASIGNACION_TK expresion HASTA_TK expresion HACER_TK instrucciones FPARA_TK {  }
+    {}
 ;
 
 
