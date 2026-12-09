@@ -1,12 +1,16 @@
 %option noyywrap
 %option yylineno
+%option noinput
+%option nounput
 
 %{
 	#include <stdio.h>
     #include <stdlib.h>
     #include <string.h>
     #include "tabla_simbolos.h"
+    #include "tabla_cuadruplas.h"
     #include "parser.tab.h"
+    
 %}
 
 

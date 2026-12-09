@@ -20,7 +20,7 @@
 	tabla_simbolos miTablaSimbolos;
     TablaCuadruplas miTablaCuadruplas;
 
-	#define YYDEBUG 1 //Permite activar el modo Debugg de Bison
+	
 %}
 
 %union {
@@ -36,11 +36,6 @@
         ListaCuads falselist;
     } pexp;
 
-    struct {
-        int q_cond;
-        int q_true;
-        int q_false;
-    } pfor;
 }
 
 //DECLARAR LOS TOKENS
@@ -125,7 +120,7 @@
 %token <pcadena> IDENTIFICADOR_TK
 %token <pcadena> LITERAL_TK
 %type <ptipo> tipo_base d_tipo
-%type <palid> lista_id
+%type <palid> lista_id lista_d_var
 %type <pexp> expresion exp operando
 %type <pcuad> M
 
@@ -190,9 +185,20 @@ declaracion_const:
 ;
 
 declaracion_var:
-    VAR_TK lista_d_var FVAR_TK PUNTOYCOMA_TK { }
+    VAR_TK lista_d_var FVAR_TK PUNTOYCOMA_TK {
+        while (!esNulaPila(&$2)) {
+            simbolo s = desapilarSimbolo(&$2);
+            if (s.nombre != NULL) {
+                if (buscar_simbolo(&miTablaSimbolos, s.nombre) != -1) {
+                    printf("ERROR SEMANTICO: '%s' ya estaba declarado.\n", s.nombre);
+                } else {
+                    insertar_simbolo(&miTablaSimbolos, s.nombre, s.tipo);
+                }
+                free(s.nombre);
+            }
+        }
+    }
 ;
-
 
 lista_d_tipo:
     IDENTIFICADOR_TK IGUAL_TK d_tipo PUNTOYCOMA_TK lista_d_tipo { }
@@ -236,19 +242,18 @@ lista_d_cte:
 
 lista_d_var:
     lista_id DOSPUNTOS_TK d_tipo PUNTOYCOMA_TK lista_d_var {
+        $$ = $5;
         while (!esNulaPila(&$1)) {
             simbolo s = desapilarSimbolo(&$1);
             if (s.nombre != NULL) {
-                if (buscar_simbolo(&miTablaSimbolos, s.nombre) != -1) {
-                    printf("ERROR SEMANTICO: '%s' ya estaba declarado.\n", s.nombre);
-                } else {
-                    insertar_simbolo(&miTablaSimbolos, s.nombre, $3);
-                }
+                apilarSimbolo(&$$, s.nombre, $3);
                 free(s.nombre);
             }
         }
     }
-    | { }
+    | {
+        inicializarPila(&$$);
+    }
 ;
 
 lista_id:
@@ -269,12 +274,33 @@ decl_ent_sal:
     |{ }
 ;
 
+
 decl_ent:
-    ENT_TK lista_d_var { }
+    ENT_TK lista_d_var {
+        while (!esNulaPila(&$2)) {
+            simbolo s = desapilarSimbolo(&$2);
+            if (s.nombre != NULL) {
+                if (buscar_simbolo(&miTablaSimbolos, s.nombre) == -1) {
+                    insertar_simbolo(&miTablaSimbolos, s.nombre, s.tipo);
+                }
+                free(s.nombre);
+            }
+        }
+    }
 ;
 
 decl_sal:
-    SAL_TK lista_d_var { }
+    SAL_TK lista_d_var {
+        while (!esNulaPila(&$2)) {
+            simbolo s = desapilarSimbolo(&$2);
+            if (s.nombre != NULL) {
+                if (buscar_simbolo(&miTablaSimbolos, s.nombre) == -1) {
+                    insertar_simbolo(&miTablaSimbolos, s.nombre, s.tipo);
+                }
+                free(s.nombre);
+            }
+        }
+    }
 ;
 
 
@@ -990,12 +1016,12 @@ operando:
     //CASO ACCEDER A UN CAMPO DE UNA TUPLA -> p.edad
     | operando PUNTO_TK operando {
         $$.tipo = OTRO;
-        snprintf($$.place, sizeof($$.place), "%s.%s", $1.place, $3.place);
+        snprintf($$.place, sizeof($$.place), "%.30s.%.30s", $1.place, $3.place);
     }
     //CASO ACCEDER A UN ARRAY -> t[5]
     | operando CORCHETEA_TK expresion CORCHETEC_TK {
         $$.tipo = OTRO;
-        snprintf($$.place, sizeof($$.place), "%s[%s]", $1.place, $3.place);
+        snprintf($$.place, sizeof($$.place), "%.30s[%.30s]", $1.place, $3.place);
     }
     //CASO REFERNCIA PUNTEROS
     | operando REF_TK {
@@ -1164,9 +1190,6 @@ int main(int argc, char **argv) {
 	inicializar_tabla(&miTablaSimbolos);
     inicializar_tc(&miTablaCuadruplas);
 
-	#if defined YYDEBUG
-	yydebug = 1;
-	#endif
 
 	++argv, --argc;
 	if (argc > 0) {

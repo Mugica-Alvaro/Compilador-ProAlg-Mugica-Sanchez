@@ -105,17 +105,18 @@ void imprimir_tabla_cuadruplas(const TablaCuadruplas *tc) {
         return;
     }
 
-    printf("\nTabla de cuadruplas:\n");
+    printf("\nTABLA DE CUADRUPLAS:\n");
     printf("Num | Operador | Arg1 | Arg2 | Resultado\n");
+    printf("\n");
    
     for (int i = 1; i < tc->nextquad; i++) {
         const Cuadrupla *c = &tc->tabla[i];
         printf("%d | %s | %s | %s | %s\n",
-               i,
-               (c->op && c->op[0]) ? c->op : "-",
-               (c->arg1 && c->arg1[0]) ? c->arg1 : "-",
-               (c->arg2 && c->arg2[0]) ? c->arg2 : "-",
-               (c->res && c->res[0]) ? c->res : "-");
+            i, 
+            c->op[0] != '\0' ? c->op : "-", 
+            c->arg1[0] != '\0' ? c->arg1 : "-", 
+            c->arg2[0] != '\0' ? c->arg2 : "-", 
+            c->res[0] != '\0' ? c->res : "-");
     }
     printf("\n");
 }

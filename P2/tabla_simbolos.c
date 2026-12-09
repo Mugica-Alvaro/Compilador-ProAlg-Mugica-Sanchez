@@ -73,9 +73,9 @@ static const char* texto_tipo(tipo_t t) {
 
 //Imprime la tabla de simbolos completa (hasta el ultimo no vacio)
 void imprimir_tabla(const tabla_simbolos *ts) {
-    printf("\nTabla de simbolos:\n");
+    printf("\nTABLA DE SIMBOLOS:\n");
     printf("Posicion | Nombre | Tipo\n");
-    printf("-----------------------\n");
+    printf("\n");
 
     for (int i = 0; i < ts->total; i++) {
         printf("%d | %s | %s\n", i, ts->elementos[i].nombre, texto_tipo(ts->elementos[i].tipo));
