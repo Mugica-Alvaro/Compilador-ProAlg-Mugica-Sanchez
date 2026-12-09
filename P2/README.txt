@@ -3,7 +3,7 @@
 
 # 1) QUE HEMOS CONSEGUIDO QUE HAGA NUESTRO COMPILADOR:
 
-        - Analisis lexico y sintactico completo de programas ProAlg (cabecera, declaraciones, bloque y comentarios de pre/postcondicion), detectando errores con su número de línea
+        - Analisis lexico y sintactico completo de programas ProAlg (cabecera, declaraciones, bloque y comentarios de pre/postcondicion), detectando errores con su numero de linea
         - Gestion de la tabla de simbolos con tipos, control de duplicados en var, deteccion de variables no declaradas y creacion de temporales (t1, t2...).
         - Comprobacion de tipos en expresiones y asignaciones, con conversion automatica de entero a real (inttoreal) y bloqueo de asignaciones no validas (como real a entero).
         - Generacion de cuadruplas para asignaciones, operaciones aritmeticas/relacionales, operadores logicos (y, o, no) y control de flujo (solamente hecho el mientras, para y alternativa NO) mediante backpatching.
